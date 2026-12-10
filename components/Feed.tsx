@@ -272,6 +272,15 @@ export default function Feed() {
     await supabase.from("likes").insert({ post_id: post.id, device_id: me.deviceId });
   }
 
+  // Forget the nickname and project on this device; the device id stays so earlier cheers still count once.
+  function logout() {
+    if (!me || !confirm(t.logoutConfirm)) return;
+    localStorage.removeItem("sbl_name");
+    localStorage.removeItem("sbl_project");
+    setMe({ ...me, name: "", projectId: null });
+    setDraft("");
+  }
+
   // A plain link, not window.open: browsers never block a real link click as a popup.
   const appUrls = useMemo(
     () => shown.map((p) => p.app_url?.trim()).filter((u): u is string => !!u).map((u) => (/^https?:\/\//i.test(u) ? u : `https://${u}`)),
@@ -357,9 +366,14 @@ export default function Feed() {
                     <b className="text-slate-100">{me?.name}</b>
                     {myProject ? ` · ${myProject.name}` : ""}
                   </span>
-                  <button onClick={() => setShowJoin(true)} className="underline underline-offset-2 hover:text-slate-200">
-                    {myProject ? t.editInfo : t.addProject}
-                  </button>
+                  <span className="flex shrink-0 gap-3">
+                    <button onClick={() => setShowJoin(true)} className="underline underline-offset-2 hover:text-slate-200">
+                      {myProject ? t.editInfo : t.addProject}
+                    </button>
+                    <button onClick={logout} className="underline underline-offset-2 hover:text-rose-300">
+                      {t.logout}
+                    </button>
+                  </span>
                 </div>
                 <textarea
                   value={draft}
