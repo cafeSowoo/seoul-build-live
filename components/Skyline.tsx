@@ -16,13 +16,13 @@ import type { Project } from "@/lib/supabase";
 const EVENT_NAME = "Supabase Builder Day Seoul";
 const EVENT_DATE = "2026.12.10";
 
-const ROWS = 3; // blocks across the plate
-const MIN_COLS = 10; // blocks along the plate
+// Wide screens: a long 3-row plate. Narrow screens (phones): a near-square 5-row plate.
+const NARROW_W = 560;
+const layoutFor = (w: number) => (w < NARROW_W ? { rows: 5, minCols: 6 } : { rows: 3, minCols: 10 });
 const CELL = 3; // block size (world units)
 const PAD = 1.2; // margin around the blocks on the plate top
 const INSET = 1.6; // how much the plate narrows toward the top (frustum)
 const PLATE_H = 2.4;
-const VIEW_H = 380;
 
 // Rough facade colours around Teheran-ro / Yeoksam (glass curtain walls, steel, stone).
 const FACADES = [
@@ -152,7 +152,7 @@ function plateGeometry(L: number, D: number, H: number, inset: number) {
   return g;
 }
 
-function topTexture(cols: number) {
+function topTexture(cols: number, ROWS: number) {
   const ppu = 40;
   const l = cols * CELL + PAD * 2;
   const d = ROWS * CELL + PAD * 2;
@@ -184,7 +184,8 @@ function topTexture(cols: number) {
   };
   for (let j = 0; j <= ROWS; j++) {
     const y = PAD + j * CELL;
-    road(PAD * 0.4, y, l - PAD * 0.4, y, j === 1 || j === 2);
+    const mid = Math.floor(ROWS / 2);
+    road(PAD * 0.4, y, l - PAD * 0.4, y, j === mid || j === mid + 1);
   }
   for (let i = 0; i <= cols; i++) {
     const xx = PAD + i * CELL;
@@ -207,7 +208,7 @@ function topTexture(cols: number) {
   return t;
 }
 
-function frontTexture(L: number, slant: number) {
+function frontTexture(L: number, slant: number, stacked: boolean) {
   const c = document.createElement("canvas");
   c.width = 2048;
   c.height = Math.max(96, Math.round((2048 * slant) / L));
@@ -221,6 +222,30 @@ function frontTexture(L: number, slant: number) {
   x.fillStyle = "rgba(94,234,212,0.55)";
   x.fillRect(0, 0, c.width, Math.max(2, c.height * 0.025));
 
+  if (stacked) {
+    // short front face (phones): name on the first line, date under it
+    let size = c.height * 0.36;
+    const f = (px: number) => `700 ${px}px Pretendard, "Apple SD Gothic Neo", system-ui, sans-serif`;
+    x.font = f(size);
+    while (x.measureText(EVENT_NAME).width > c.width * 0.9 && size > 10) {
+      size -= 2;
+      x.font = f(size);
+    }
+    x.textBaseline = "middle";
+    x.textAlign = "center";
+    x.shadowBlur = size * 0.5;
+    x.shadowColor = "#3ecf8e";
+    x.fillStyle = "#eafff5";
+    x.fillText(EVENT_NAME, c.width / 2, c.height * 0.36);
+    x.font = f(size * 0.8);
+    x.shadowColor = "#ffb35c";
+    x.fillStyle = "#fff0cc";
+    x.fillText(EVENT_DATE, c.width / 2, c.height * 0.76);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  }
   let size = c.height * 0.44;
   const font = (px: number) => `700 ${px}px Pretendard, "Apple SD Gothic Neo", system-ui, sans-serif`;
   x.font = font(size);
@@ -308,6 +333,8 @@ function createWorld(
   let filler: THREE.Group | null = null;
   let cars: { pts: THREE.Points; list: { axis: 0 | 1; at: number; pos: number; v: number; min: number; max: number }[] } | null = null;
   let cols = 0;
+  let ROWS = 3;
+  let last: Project[] | null = null;
   let plateL = 0;
   let maxH = 4;
   const buildings = new Map<string, Building>();
@@ -342,8 +369,8 @@ function createWorld(
     const L = l + INSET * 2;
     const D = d + INSET * 2;
     plateL = L;
-    const top = topTexture(cols);
-    const front = frontTexture(L, Math.hypot(PLATE_H, INSET));
+    const top = topTexture(cols, ROWS);
+    const front = frontTexture(L, Math.hypot(PLATE_H, INSET), ROWS > 3);
     const mats = [
       new THREE.MeshStandardMaterial({ map: top, emissiveMap: top, emissive: "#ffffff", emissiveIntensity: 1, roughness: 0.9 }),
       new THREE.MeshStandardMaterial({ map: front, emissiveMap: front, emissive: "#ffffff", emissiveIntensity: 0.9, roughness: 0.6 }),
@@ -366,7 +393,8 @@ function createWorld(
     const minZ = -d / 2 + PAD * 0.5, maxZ = d / 2 - PAD * 0.5;
     for (let j = 0; j <= ROWS; j++) {
       const z = -d / 2 + PAD + j * CELL;
-      const n = j === 1 || j === 2 ? 10 : 4;
+      const mid = Math.floor(ROWS / 2);
+      const n = j === mid || j === mid + 1 ? 10 : 4;
       for (let k = 0; k < n; k++) {
         const dir = k % 2 ? 1 : -1;
         list.push({ axis: 0, at: z + dir * 0.1, pos: minX + Math.random() * (maxX - minX), v: dir * (1.2 + Math.random()), min: minX, max: maxX });
@@ -447,14 +475,14 @@ function createWorld(
 
   const fit = () => {
     const w = host.clientWidth || 800;
-    const h = VIEW_H;
+    const h = host.clientHeight || 380;
     renderer.setSize(w, h);
     composer.setSize(w, h);
     bloom.resolution.set(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    const distW = (plateL * 0.36) / (half * camera.aspect);
+    const distW = (plateL * (ROWS > 3 ? 0.62 : 0.36)) / (half * camera.aspect);
     const distH = (maxH + PLATE_H + 6) / half;
     const dist = Math.max(distW, distH * 0.7, 18);
     const target = new THREE.Vector3(0, PLATE_H + Math.min(maxH, 12) * 0.2, 0);
@@ -465,9 +493,12 @@ function createWorld(
   };
 
   const sync = (projects: Project[]) => {
-    const nextCols = Math.max(MIN_COLS, Math.ceil(projects.length / ROWS));
-    const layoutChanged = nextCols !== cols;
+    last = projects;
+    const lay = layoutFor(host.clientWidth || 800);
+    const nextCols = Math.max(lay.minCols, Math.ceil(projects.length / lay.rows));
+    const layoutChanged = nextCols !== cols || lay.rows !== ROWS;
     cols = nextCols;
+    ROWS = lay.rows;
     if (layoutChanged) buildPlate();
 
     const ids = new Set(projects.map((p) => p.id));
@@ -545,7 +576,11 @@ function createWorld(
   renderer.domElement.addEventListener("pointerup", onUp);
   renderer.domElement.addEventListener("pointerleave", onLeave);
 
-  const ro = new ResizeObserver(() => fit());
+  const ro = new ResizeObserver(() => {
+    // crossing the phone breakpoint (e.g. rotating) rebuilds the plate with the other layout
+    if (last && layoutFor(host.clientWidth || 800).rows !== ROWS) sync(last);
+    else fit();
+  });
   ro.observe(host);
 
   const clock = new THREE.Clock();
@@ -651,7 +686,7 @@ export default function Skyline({
           🧱 {totalFloors} {t.floorsTotal}
         </span>
       </div>
-      <div className="relative" style={{ height: VIEW_H }}>
+      <div className="relative h-[440px] sm:h-[380px]">
         <div ref={host} className="absolute inset-0" />
         {ordered.length === 0 && (
           <p className="pointer-events-none absolute inset-x-0 top-6 text-center text-sm text-slate-400">
