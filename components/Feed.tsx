@@ -22,6 +22,32 @@ function timeAgo(iso: string, now: number, t: Dict) {
   return t.hourAgo(Math.floor(m / 60));
 }
 
+const SHOT_BASE = "https://qucgbvekkyaxqrqzllyl.supabase.co/storage/v1/object/public/shots/";
+
+// Downscale to at most 1600px wide and re-encode as WebP so screenshots stay well under 2 MB.
+async function shrinkImage(file: File): Promise<Blob> {
+  if (file.type === "image/gif") return file;
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / bmp.width);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bmp.width * scale);
+  canvas.height = Math.round(bmp.height * scale);
+  canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("encode"))), "image/webp", 0.85),
+  );
+}
+
+async function uploadShot(file: File): Promise<string> {
+  const blob = await shrinkImage(file);
+  const ext = blob.type === "image/gif" ? "gif" : blob.type === "image/webp" ? "webp" : "jpg";
+  if (blob.size > 2 * 1024 * 1024) throw new Error("too big");
+  const name = `${crypto.randomUUID()}.${ext}`;
+  const { error } = await supabase.storage.from("shots").upload(name, blob, { contentType: blob.type });
+  if (error) throw error;
+  return SHOT_BASE + name;
+}
+
 function loadMe(): Me {
   let deviceId = localStorage.getItem("sbl_device");
   if (!deviceId) {
@@ -48,6 +74,9 @@ export default function Feed() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [showJoin, setShowJoin] = useState(false);
+  const [shot, setShot] = useState<File | null>(null);
+  const [shotPreview, setShotPreview] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
   const freshIds = useRef<Set<string>>(new Set());
 
   const refresh = useCallback(async () => {
@@ -132,11 +161,21 @@ export default function Feed() {
     }
     setBusy(true);
     setError("");
+    let image_url: string | null = null;
+    if (kind === "post" && shot) {
+      try {
+        image_url = await uploadShot(shot);
+      } catch {
+        setBusy(false);
+        return setError(t.uploadFailed);
+      }
+    }
     const { error } = await supabase.from("posts").insert({
       author: me.name,
       body,
       kind,
       mood,
+      image_url,
       project_id: me.projectId,
       device_id: me.deviceId,
     });
@@ -144,8 +183,19 @@ export default function Feed() {
     if (error) setError(t.postFailed);
     else {
       setDraft("");
+      if (image_url) pickShot(null);
       refresh();
     }
+  }
+
+  function pickShot(file: File | null) {
+    if (shotPreview) URL.revokeObjectURL(shotPreview);
+    if (file && !file.type.startsWith("image/")) return setError(t.notImage);
+    if (file && file.size > 15 * 1024 * 1024) return setError(t.tooBig);
+    setError("");
+    setShot(file);
+    setShotPreview(file ? URL.createObjectURL(file) : "");
+    if (fileInput.current) fileInput.current.value = "";
   }
 
   async function like(post: Post) {
@@ -230,8 +280,25 @@ export default function Feed() {
                   onChange={(e) => setDraft(e.target.value.slice(0, 280))}
                   placeholder={t.placeholder}
                   rows={2}
+                  onPaste={(e) => {
+                    const f = [...e.clipboardData.files].find((x) => x.type.startsWith("image/"));
+                    if (f) pickShot(f);
+                  }}
                   className="w-full resize-none rounded-xl border border-white/10 bg-black/30 p-3 text-base outline-none placeholder:text-slate-500 focus:border-emerald-400"
                 />
+                {shotPreview && (
+                  <div className="relative mt-2 inline-block">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={shotPreview} alt="" className="max-h-40 rounded-lg border border-white/10" />
+                    <button
+                      onClick={() => pickShot(null)}
+                      aria-label={t.removeShot}
+                      className="absolute -right-2 -top-2 h-6 w-6 rounded-full bg-slate-800 text-xs text-slate-200 hover:bg-rose-500"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   {MOODS.map((m) => (
                     <button
@@ -244,9 +311,24 @@ export default function Feed() {
                       {m} {t.moods[m]}
                     </button>
                   ))}
+                  <input
+                    ref={fileInput}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    className="hidden"
+                    onChange={(e) => pickShot(e.target.files?.[0] ?? null)}
+                  />
                   <button
-                    disabled={busy || !draft.trim()}
-                    onClick={() => send(draft.trim(), "post", null)}
+                    disabled={busy}
+                    onClick={() => fileInput.current?.click()}
+                    title={t.addShotHint}
+                    className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-sm hover:border-emerald-400 disabled:opacity-50"
+                  >
+                    📷 {t.addShot}
+                  </button>
+                  <button
+                    disabled={busy || (!draft.trim() && !shot)}
+                    onClick={() => send(draft.trim() || "📷", "post", null)}
                     className="ml-auto rounded-full bg-emerald-400 px-5 py-2 text-sm font-bold text-slate-900 hover:bg-emerald-300 disabled:opacity-40"
                   >
                     {t.post}
@@ -412,6 +494,17 @@ function PostCard({
             ? t.joined(project.name)
             : post.body}
       </p>
+      {post.image_url?.startsWith(SHOT_BASE) && (
+        <a href={post.image_url} target="_blank" rel="noopener noreferrer" className="mt-2 block">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={post.image_url}
+            alt=""
+            loading="lazy"
+            className="max-h-96 w-auto max-w-full rounded-xl border border-white/10"
+          />
+        </a>
+      )}
       <div className="mt-3 flex gap-2 text-sm">
         <button
           onClick={onLike}
