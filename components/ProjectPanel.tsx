@@ -5,6 +5,48 @@ import type { Dict } from "@/lib/i18n";
 import { supabase, type Post, type Project } from "@/lib/supabase";
 
 const SHOT_BASE = "https://qucgbvekkyaxqrqzllyl.supabase.co/storage/v1/object/public/shots/";
+const VOTE_BASE = "https://supabase.com/builderday/city/seoul/p/";
+
+type Submission = { slug: string; name: string; url: string; repo: string };
+let submissionsReq: Promise<Submission[]> | null = null;
+let submissionsAt = 0;
+function loadSubmissions() {
+  if (!submissionsReq || Date.now() - submissionsAt > 60_000) {
+    submissionsAt = Date.now();
+    submissionsReq = fetch("/api/votes")
+      .then((r) => r.json())
+      .then((d) => (d.submissions ?? []) as Submission[])
+      .catch(() => []);
+  }
+  return submissionsReq;
+}
+const normRepo = (u?: string | null) =>
+  (u ?? "")
+    .toLowerCase()
+    .replace(/^https?:\/\/(www\.)?github\.com\//, "")
+    .replace(/\.git$/, "")
+    .replace(/\/+$/, "");
+const normHost = (u?: string | null) => {
+  try {
+    return u ? new URL(u).host.toLowerCase() : "";
+  } catch {
+    return "";
+  }
+};
+const normName = (s?: string | null) => (s ?? "").toLowerCase().replace(/[^a-z0-9가-힣]/g, "");
+
+// The official Builder Day entry for this project: same GitHub repo, else same demo host, else same name.
+function findSubmission(list: Submission[], p: Project) {
+  const repo = normRepo(p.repo_url);
+  const host = normHost(p.app_url);
+  const name = normName(p.name);
+  return (
+    (repo && list.find((s) => normRepo(s.repo) === repo)) ||
+    (host && !host.endsWith("github.com") && list.find((s) => normHost(s.url) === host)) ||
+    (name && list.find((s) => normName(s.name) === name)) ||
+    null
+  );
+}
 
 function ago(iso: string, now: number, t: Dict) {
   if (!now) return "";
@@ -33,6 +75,18 @@ export default function ProjectPanel({
 }) {
   const [fetched, setFetched] = useState<Post[]>([]);
   const [copied, setCopied] = useState(false);
+  const [voteSlug, setVoteSlug] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    setVoteSlug(null);
+    loadSubmissions().then((list) => {
+      if (alive) setVoteSlug(findSubmission(list, project)?.slug ?? null);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [project]);
 
   useEffect(() => {
     let alive = true;
@@ -116,6 +170,16 @@ export default function ProjectPanel({
         </div>
 
         <div className="mt-4 flex flex-wrap gap-2 text-sm">
+          {voteSlug && (
+            <a
+              href={VOTE_BASE + voteSlug}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-full bg-amber-300 px-4 py-2 font-bold text-slate-900 hover:bg-amber-200"
+            >
+              🗳 {t.vote} ↗
+            </a>
+          )}
           {project.app_url && (
             <a
               href={project.app_url}
