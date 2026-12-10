@@ -523,6 +523,7 @@ function createWorld(
         buildings.delete(id);
       }
     }
+    const prevMaxH = maxH;
     maxH = 4;
     projects.forEach((p, i) => {
       let b = buildings.get(p.id);
@@ -544,7 +545,8 @@ function createWorld(
       b.beacon.position.set(c.x, 0, c.z);
     });
     buildFiller(projects.length);
-    if (layoutChanged) fit();
+    // Re-frame when the tallest building changes too: the first fit runs before any project has loaded.
+    if (layoutChanged || Math.abs(maxH - prevMaxH) > 0.01) fit();
   };
 
   // hover + click
