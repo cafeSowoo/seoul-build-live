@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { dicts, type Dict, type Lang } from "@/lib/i18n";
 import { supabase, type Comment, type Post, type Project } from "@/lib/supabase";
+import Skyline from "./Skyline";
 
 const MOODS = ["🔥", "🐛", "🚀", "😵", "☕"];
 
@@ -200,6 +201,8 @@ export default function Feed() {
           ))}
         </div>
       </header>
+
+      <Skyline projects={projects} t={t} />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
         <main>
