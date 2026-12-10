@@ -1,26 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { dicts, type Dict, type Lang } from "@/lib/i18n";
 import { supabase, type Comment, type Post, type Project } from "@/lib/supabase";
 
-const MOODS = [
-  { emoji: "🔥", text: "순조로워요" },
-  { emoji: "🐛", text: "버그 잡는 중" },
-  { emoji: "🚀", text: "방금 배포했어요" },
-  { emoji: "😵", text: "멘붕이에요" },
-  { emoji: "☕", text: "잠깐 쉬는 중" },
-];
+const MOODS = ["🔥", "🐛", "🚀", "😵", "☕"];
+
+const T = createContext<Dict>(dicts.en);
+const useT = () => useContext(T);
 
 type Me = { deviceId: string; name: string; projectId: string | null };
 
-function timeAgo(iso: string, now: number) {
+function timeAgo(iso: string, now: number, t: Dict) {
   if (!now) return "";
   const s = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 1000));
-  if (s < 10) return "방금";
-  if (s < 60) return `${s}초 전`;
+  if (s < 10) return t.now;
+  if (s < 60) return t.secAgo(s);
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m}분 전`;
-  return `${Math.floor(m / 60)}시간 전`;
+  if (m < 60) return t.minAgo(m);
+  return t.hourAgo(Math.floor(m / 60));
 }
 
 function loadMe(): Me {
@@ -38,6 +36,8 @@ function loadMe(): Me {
 
 export default function Feed() {
   const [me, setMe] = useState<Me | null>(null);
+  const [lang, setLang] = useState<Lang>("en");
+  const t = dicts[lang];
   const [posts, setPosts] = useState<Post[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [liked, setLiked] = useState<Set<string>>(new Set());
@@ -61,6 +61,7 @@ export default function Feed() {
   useEffect(() => {
     setMe(loadMe());
     setNow(Date.now());
+    if (localStorage.getItem("sbl_lang") === "ko") setLang("ko");
     try {
       setLiked(new Set(JSON.parse(localStorage.getItem("sbl_liked") ?? "[]")));
     } catch {}
@@ -113,6 +114,15 @@ export default function Feed() {
   }, [posts, now]);
   const totalLikes = useMemo(() => posts.reduce((a, p) => a + p.like_count, 0), [posts]);
 
+  function chooseLang(next: Lang) {
+    setLang(next);
+    localStorage.setItem("sbl_lang", next);
+  }
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
   async function send(body: string, kind: "post" | "status", mood: string | null) {
     if (!me) return;
     if (!me.name) {
@@ -130,7 +140,7 @@ export default function Feed() {
       device_id: me.deviceId,
     });
     setBusy(false);
-    if (error) setError("올리지 못했어요. 다시 시도해 주세요.");
+    if (error) setError(t.postFailed);
     else {
       setDraft("");
       refresh();
@@ -154,25 +164,38 @@ export default function Feed() {
   }
 
   return (
+    <T.Provider value={t}>
     <div className="mx-auto w-full max-w-5xl px-4 pb-24">
-      <header className="pt-8 pb-5">
-        <div className="flex items-center gap-2 text-xs font-semibold tracking-widest text-emerald-400">
+      <header className="relative pt-8 pb-5">
+        <div className="absolute right-0 top-6 flex overflow-hidden rounded-full border border-white/15 text-xs font-bold">
+          {(["en", "ko"] as const).map((l) => (
+            <button
+              key={l}
+              onClick={() => chooseLang(l)}
+              aria-pressed={lang === l}
+              className={`px-3 py-1.5 ${lang === l ? "bg-emerald-400 text-slate-900" : "text-slate-300 hover:bg-white/10"}`}
+            >
+              {l === "en" ? "EN" : "한국어"}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-2 pr-28 text-xs font-semibold tracking-widest text-emerald-400">
           <span className={`inline-block h-2 w-2 rounded-full ${live ? "bg-emerald-400 live-dot" : "bg-slate-500"}`} />
-          {live ? "LIVE" : "연결 중"} · SUPABASE BUILDER DAY SEOUL
+          {live ? "LIVE" : t.connecting} · SUPABASE BUILDER DAY SEOUL
         </div>
         <h1 className="mt-2 text-4xl font-black tracking-tight sm:text-5xl">
           Seoul Build <span className="text-emerald-400">Live</span>
         </h1>
         <p className="mt-2 text-lg text-slate-300">
-          지금 이 방에서 만들어지는 것들의 타임라인. 뭘 만드는지 올리고, 서로 응원해요.
+          {t.tagline}
         </p>
         <div className="mt-4 flex flex-wrap gap-2 text-sm">
-          <Stat label="프로젝트" value={projects.length} />
-          <Stat label="글" value={posts.length} />
-          <Stat label="응원" value={totalLikes} />
+          <Stat label={t.projects} value={projects.length} />
+          <Stat label={t.posts} value={posts.length} />
+          <Stat label={t.cheers} value={totalLikes} />
           {MOODS.map((m) => (
-            <span key={m.emoji} className="rounded-full bg-white/5 px-3 py-1.5 text-slate-300">
-              {m.emoji} {moodCounts.get(m.emoji) ?? 0}
+            <span key={m} title={t.moods[m]} className="rounded-full bg-white/5 px-3 py-1.5 text-slate-300">
+              {m} {moodCounts.get(m) ?? 0}
             </span>
           ))}
         </div>
@@ -186,7 +209,7 @@ export default function Feed() {
                 onClick={() => setShowJoin(true)}
                 className="w-full rounded-xl bg-emerald-400 px-4 py-3 text-base font-bold text-slate-900 hover:bg-emerald-300"
               >
-                닉네임 정하고 참여하기
+                {t.joinCta}
               </button>
             ) : (
               <>
@@ -196,26 +219,26 @@ export default function Feed() {
                     {myProject ? ` · ${myProject.name}` : ""}
                   </span>
                   <button onClick={() => setShowJoin(true)} className="underline underline-offset-2 hover:text-slate-200">
-                    {myProject ? "정보 바꾸기" : "내 프로젝트 등록"}
+                    {myProject ? t.editInfo : t.addProject}
                   </button>
                 </div>
                 <textarea
                   value={draft}
                   onChange={(e) => setDraft(e.target.value.slice(0, 280))}
-                  placeholder="지금 뭘 만들고 있어요?"
+                  placeholder={t.placeholder}
                   rows={2}
                   className="w-full resize-none rounded-xl border border-white/10 bg-black/30 p-3 text-base outline-none placeholder:text-slate-500 focus:border-emerald-400"
                 />
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   {MOODS.map((m) => (
                     <button
-                      key={m.emoji}
+                      key={m}
                       disabled={busy}
-                      onClick={() => send(m.text, "status", m.emoji)}
-                      title="한 번 누르면 바로 올라가요"
+                      onClick={() => send(dicts.en.moods[m], "status", m)}
+                      title={t.oneTap}
                       className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-sm hover:border-emerald-400 disabled:opacity-50"
                     >
-                      {m.emoji} {m.text}
+                      {m} {t.moods[m]}
                     </button>
                   ))}
                   <button
@@ -223,7 +246,7 @@ export default function Feed() {
                     onClick={() => send(draft.trim(), "post", null)}
                     className="ml-auto rounded-full bg-emerald-400 px-5 py-2 text-sm font-bold text-slate-900 hover:bg-emerald-300 disabled:opacity-40"
                   >
-                    올리기
+                    {t.post}
                   </button>
                 </div>
                 {error && <p className="mt-2 text-sm text-rose-300">{error}</p>}
@@ -234,7 +257,7 @@ export default function Feed() {
           <ul className="mt-4 space-y-3">
             {posts.length === 0 && (
               <li className="rounded-2xl border border-dashed border-white/15 p-8 text-center text-slate-400">
-                아직 글이 없어요. 첫 글의 주인공이 되어 보세요.
+                {t.empty}
               </li>
             )}
             {posts.map((p) => (
@@ -259,23 +282,23 @@ export default function Feed() {
             disabled={!projects.some((p) => p.app_url)}
             className="w-full rounded-xl border border-emerald-400/50 px-4 py-3 text-sm font-bold text-emerald-300 hover:bg-emerald-400/10 disabled:opacity-40"
           >
-            🎲 랜덤 프로젝트 열어보기
+            {t.random}
           </button>
           <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-            <h2 className="text-sm font-bold text-slate-300">오늘의 프로젝트 {projects.length}</h2>
+            <h2 className="text-sm font-bold text-slate-300">{t.todaysProjects} {projects.length}</h2>
             <ul className="mt-3 space-y-3">
-              {projects.length === 0 && <li className="text-sm text-slate-500">아직 등록된 프로젝트가 없어요.</li>}
+              {projects.length === 0 && <li className="text-sm text-slate-500">{t.noProjects}</li>}
               {ranked.map((p) => (
                 <li key={p.id} className="text-sm">
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="truncate font-semibold text-slate-100">{p.name}</span>
-                    {p.floors > 0 && <span className="shrink-0 text-xs text-amber-300">🧱 커밋 {p.floors}</span>}
+                    {p.floors > 0 && <span className="shrink-0 text-xs text-amber-300">🧱 {p.floors} {t.commits}</span>}
                   </div>
                   <div className="flex flex-wrap gap-x-3 text-slate-400">
                     <span>{p.maker}</span>
                     {p.app_url && (
                       <a href={p.app_url} target="_blank" rel="noopener noreferrer" className="text-emerald-300 hover:underline">
-                        앱 열기
+                        {t.openApp}
                       </a>
                     )}
                     {p.repo_url && (
@@ -304,6 +327,7 @@ export default function Feed() {
         />
       )}
     </div>
+    </T.Provider>
   );
 }
 
@@ -334,6 +358,7 @@ function PostCard({
   me: Me | null;
   onNeedName: () => void;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [comments, setComments] = useState<Comment[]>([]);
   const [text, setText] = useState("");
@@ -372,20 +397,24 @@ function PostCard({
             )}
           </span>
         )}
-        <span className="ml-auto shrink-0 text-slate-500">{timeAgo(post.created_at, now)}</span>
+        <span className="ml-auto shrink-0 text-slate-500">{timeAgo(post.created_at, now, t)}</span>
       </div>
       <p className="mt-1.5 whitespace-pre-wrap break-words text-lg leading-snug">
         {post.mood ? `${post.mood} ` : ""}
         {post.kind === "join" ? "🎉 " : ""}
-        {post.kind === "commit" ? <span className="mr-1 rounded bg-amber-300/15 px-1.5 py-0.5 text-sm text-amber-300">🧱 커밋</span> : ""}
-        {post.body}
+        {post.kind === "commit" ? <span className="mr-1 rounded bg-amber-300/15 px-1.5 py-0.5 text-sm text-amber-300">🧱 {t.commit}</span> : ""}
+        {post.kind === "status" && post.mood && t.moods[post.mood]
+          ? t.moods[post.mood]
+          : post.kind === "join" && project
+            ? t.joined(project.name)
+            : post.body}
       </p>
       <div className="mt-3 flex gap-2 text-sm">
         <button
           onClick={onLike}
           className={`rounded-full px-3 py-1.5 ${liked ? "bg-rose-400/20 text-rose-300" : "bg-white/5 text-slate-300 hover:bg-white/10"}`}
         >
-          {liked ? "♥" : "♡"} 응원 {post.like_count}
+          {liked ? "♥" : "♡"} {t.cheer} {post.like_count}
         </button>
         <button
           onClick={() => {
@@ -394,7 +423,7 @@ function PostCard({
           }}
           className="rounded-full bg-white/5 px-3 py-1.5 text-slate-300 hover:bg-white/10"
         >
-          💬 댓글 {Math.max(post.comment_count, comments.length)}
+          💬 {t.comments} {Math.max(post.comment_count, comments.length)}
         </button>
       </div>
       {open && (
@@ -409,11 +438,11 @@ function PostCard({
               value={text}
               onChange={(e) => setText(e.target.value.slice(0, 200))}
               onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && addComment()}
-              placeholder="댓글 달기"
+              placeholder={t.addComment}
               className="min-w-0 flex-1 rounded-full border border-white/10 bg-black/30 px-3 py-1.5 text-sm outline-none focus:border-emerald-400"
             />
             <button onClick={addComment} className="rounded-full bg-white/10 px-3 py-1.5 text-sm hover:bg-white/20">
-              등록
+              {t.send}
             </button>
           </div>
         </div>
@@ -433,6 +462,7 @@ function JoinDialog({
   onClose: () => void;
   onSaved: (me: Me) => void;
 }) {
+  const t = useT();
   const [name, setName] = useState(me.name);
   const [projectName, setProjectName] = useState("");
   const [appUrl, setAppUrl] = useState("");
@@ -442,12 +472,12 @@ function JoinDialog({
 
   async function save() {
     const nick = name.trim();
-    if (!nick) return setError("닉네임을 넣어 주세요.");
+    if (!nick) return setError(t.errNick);
     const app = appUrl.trim();
     const repo = repoUrl.trim().replace(/\.git$/, "");
-    if (app && !app.startsWith("https://")) return setError("앱 주소는 https:// 로 시작해야 해요.");
+    if (app && !app.startsWith("https://")) return setError(t.errApp);
     if (repo && !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/.test(repo))
-      return setError("저장소 주소는 https://github.com/이름/저장소 형식이어야 해요.");
+      return setError(t.errRepo);
 
     setBusy(true);
     let projectId = me.projectId;
@@ -464,13 +494,13 @@ function JoinDialog({
       });
       if (error) {
         setBusy(false);
-        return setError("프로젝트를 등록하지 못했어요. 주소를 확인해 주세요.");
+        return setError(t.errProject);
       }
       projectId = id;
       localStorage.setItem("sbl_project", id);
       await supabase.from("posts").insert({
         author: nick,
-        body: `${pname} 프로젝트를 등록했어요!`,
+        body: dicts.en.joined(pname),
         kind: "join",
         project_id: id,
         device_id: me.deviceId,
@@ -490,45 +520,45 @@ function JoinDialog({
         className="w-full max-w-md rounded-2xl border border-white/10 bg-[#121933] p-5"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="text-xl font-bold">참여하기</h2>
-        <p className="mt-1 text-sm text-slate-400">닉네임만 있으면 돼요. 프로젝트는 나중에 넣어도 괜찮아요.</p>
+        <h2 className="text-xl font-bold">{t.joinTitle}</h2>
+        <p className="mt-1 text-sm text-slate-400">{t.joinHint}</p>
         <label className="mt-4 block text-sm text-slate-300">
-          닉네임
+          {t.nickname}
           <input className={input} value={name} maxLength={24} onChange={(e) => setName(e.target.value)} autoFocus />
         </label>
         {project && (
           <p className="mt-3 text-sm text-slate-400">
-            등록된 프로젝트: <b className="text-slate-200">{project.name}</b> (아래를 채우면 새 프로젝트로 바뀌어요)
+            {t.currentProject} <b className="text-slate-200">{project.name}</b> {t.replaceHint}
           </p>
         )}
         <label className="mt-3 block text-sm text-slate-300">
-          프로젝트 이름 (선택)
+          {t.projectName}
           <input className={input} value={projectName} maxLength={40} onChange={(e) => setProjectName(e.target.value)} />
         </label>
         <label className="mt-3 block text-sm text-slate-300">
-          앱 주소 (선택)
+          {t.appUrl}
           <input className={input} value={appUrl} placeholder="https://" onChange={(e) => setAppUrl(e.target.value)} />
         </label>
         <label className="mt-3 block text-sm text-slate-300">
-          GitHub 저장소 (선택)
+          {t.repoUrl}
           <input
             className={input}
             value={repoUrl}
-            placeholder="https://github.com/이름/저장소"
+            placeholder={t.repoPlaceholder}
             onChange={(e) => setRepoUrl(e.target.value)}
           />
         </label>
         {error && <p className="mt-3 text-sm text-rose-300">{error}</p>}
         <div className="mt-5 flex justify-end gap-2">
           <button onClick={onClose} className="rounded-full px-4 py-2 text-sm text-slate-300 hover:bg-white/10">
-            닫기
+            {t.close}
           </button>
           <button
             onClick={save}
             disabled={busy}
             className="rounded-full bg-emerald-400 px-5 py-2 text-sm font-bold text-slate-900 hover:bg-emerald-300 disabled:opacity-50"
           >
-            저장
+            {t.save}
           </button>
         </div>
       </div>
