@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import type { MouseEvent } from "react";
 import { dicts, type Dict, type Lang } from "@/lib/i18n";
 import { supabase, type Comment, type Post, type Project } from "@/lib/supabase";
 import ProjectPanel from "./ProjectPanel";
@@ -149,10 +150,6 @@ export default function Feed() {
     const claimed = new Set(projects.filter((p) => !p.discovered && p.repo_url).map((p) => norm(p.repo_url)));
     return projects.filter((p) => !p.discovered || !claimed.has(norm(p.repo_url)));
   }, [projects]);
-  const ranked = useMemo(
-    () => [...shown].sort((x, y) => Number(x.discovered) - Number(y.discovered) || y.floors - x.floors),
-    [shown],
-  );
   // The first-screen image from the Builder Day page; a hand-registered project borrows its entry's.
   const pictureById = useMemo(() => {
     const norm = (u: string | null) => (u ?? "").toLowerCase().replace(/\.git$/, "").replace(/\/+$/, "");
@@ -275,63 +272,28 @@ export default function Feed() {
     await supabase.from("likes").insert({ post_id: post.id, device_id: me.deviceId });
   }
 
-  function openRandom() {
-    const withApp = projects.filter((p) => p.app_url);
-    if (withApp.length === 0) return;
-    const pick = withApp[Math.floor(Math.random() * withApp.length)];
-    window.open(pick.app_url!, "_blank", "noopener");
+  // A plain link, not window.open: browsers never block a real link click as a popup.
+  const appUrls = useMemo(
+    () => shown.map((p) => p.app_url?.trim()).filter((u): u is string => !!u).map((u) => (/^https?:\/\//i.test(u) ? u : `https://${u}`)),
+    [shown],
+  );
+  function pickRandom(e: MouseEvent<HTMLAnchorElement>) {
+    if (appUrls.length === 0) return e.preventDefault();
+    e.currentTarget.href = appUrls[Math.floor(Math.random() * appUrls.length)];
   }
 
   const aside = (
         <aside className="order-3 mt-6 space-y-3 lg:mt-0 lg:flex lg:min-h-0 lg:flex-col">
-          <button
-            onClick={openRandom}
-            disabled={!projects.some((p) => p.app_url)}
-            className="w-full rounded-xl border border-emerald-400/50 px-4 py-3 text-sm font-bold text-emerald-300 hover:bg-emerald-400/10 disabled:opacity-40"
+          <a
+            href={appUrls[0] ?? "#"}
+            onClick={pickRandom}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-disabled={appUrls.length === 0}
+            className={`block w-full rounded-xl border border-emerald-400/50 px-4 py-3 text-center text-sm font-bold text-emerald-300 hover:bg-emerald-400/10 ${appUrls.length === 0 ? "pointer-events-none opacity-40" : ""}`}
           >
             {t.random}
-          </button>
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-4 lg:min-h-0 lg:overflow-y-auto">
-            <h2 className="text-sm font-bold text-slate-300">{t.todaysProjects} {shown.length}</h2>
-            <ul className="mt-3 space-y-3">
-              {projects.length === 0 && <li className="text-sm text-slate-500">{t.noProjects}</li>}
-              {ranked.map((p) => (
-                <li
-                  key={p.id}
-                  className="text-sm"
-                  onMouseEnter={() => setHoverProjectId(p.id)}
-                  onMouseLeave={() => setHoverProjectId(null)}
-                >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <button
-                      onClick={() => showProject(p.id)}
-                      className="truncate text-left font-semibold text-slate-100 hover:text-emerald-300 hover:underline"
-                    >
-                      {p.discovered && (
-                        <span title={t.discoveredHint} className="mr-1">
-                          🗳️
-                        </span>
-                      )}
-                      {p.name}
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap gap-x-3 text-slate-400">
-                    <span>{p.maker}</span>
-                    {p.app_url && (
-                      <a href={p.app_url} target="_blank" rel="noopener noreferrer" className="text-emerald-300 hover:underline">
-                        {t.openApp}
-                      </a>
-                    )}
-                    {p.repo_url && (
-                      <a href={p.repo_url} target="_blank" rel="noopener noreferrer" className="hover:underline">
-                        GitHub
-                      </a>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
+          </a>
         </aside>
   );
 
