@@ -158,7 +158,7 @@ export default function ProjectPanel({
             <p className="mt-1 text-sm text-slate-400">
               {t.madeBy(project.maker)} · {t.registered(ago(project.created_at, now, t))}
             </p>
-            {project.discovered && <p className="mt-1 text-xs text-slate-500">🔭 {t.discoveredHint}</p>}
+            {project.discovered && <p className="mt-1 text-xs text-slate-500">🗳️ {t.discoveredHint}</p>}
           </div>
           <button
             onClick={onClose}

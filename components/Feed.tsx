@@ -133,7 +133,7 @@ export default function Feed() {
   }, [refresh]);
 
   const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
-  // A repo someone registered by hand replaces the building GitHub discovery found for it.
+  // A repo someone registered by hand replaces the building its Builder Day entry made.
   const shown = useMemo(() => {
     const norm = (u: string | null) => (u ?? "").toLowerCase().replace(/\/+$/, "");
     const claimed = new Set(projects.filter((p) => !p.discovered && p.repo_url).map((p) => norm(p.repo_url)));
@@ -403,7 +403,7 @@ export default function Feed() {
                     >
                       {p.discovered && (
                         <span title={t.discoveredHint} className="mr-1">
-                          🔭
+                          🗳️
                         </span>
                       )}
                       {p.name}

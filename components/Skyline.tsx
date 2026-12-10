@@ -656,7 +656,7 @@ export default function Skyline({
             style={{ left: Math.min(hover.x + 14, hover.w - 220), top: Math.max(hover.y - 60, 4) }}
           >
             <div className="font-bold text-white">
-              {hover.p.discovered ? "🔭 " : ""}
+              {hover.p.discovered ? "🗳️ " : ""}
               {hover.p.name}
             </div>
             <div className="text-slate-400">{hover.p.maker}</div>

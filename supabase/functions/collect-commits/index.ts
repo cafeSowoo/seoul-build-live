@@ -1,6 +1,6 @@
 // Collects new commits from registered public GitHub repos and turns them into feed posts.
 // Called every minute by pg_cron. Registered repos are checked every minute,
-// discovered ones (found by discover-repos) every 5 minutes and without feed posts.
+// Builder Day entries (added by discover-repos) every 2 minutes and without feed posts.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const supabase = createClient(
@@ -96,7 +96,7 @@ function due(discovered: boolean, minutes: number) {
 }
 
 Deno.serve(async () => {
-  const [mine, found] = await Promise.all([due(false, 1), due(true, 5)]);
+  const [mine, found] = await Promise.all([due(false, 1), due(true, 2)]);
   const error = mine.error ?? found.error;
   if (error) return Response.json({ error: error.message }, { status: 500 });
   const projects = [...(mine.data ?? []), ...(found.data ?? [])].slice(0, BATCH);
