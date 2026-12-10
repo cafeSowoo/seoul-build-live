@@ -319,7 +319,7 @@ function createWorld(
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.75, 0.45, 0.55);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.45, 0.4, 0.6);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
@@ -382,7 +382,7 @@ function createWorld(
     const front = frontTexture(L, Math.hypot(PLATE_H, INSET), ROWS > 3);
     const mats = [
       new THREE.MeshStandardMaterial({ map: top, emissiveMap: top, emissive: "#ffffff", emissiveIntensity: 1, roughness: 0.9 }),
-      new THREE.MeshStandardMaterial({ map: front, emissiveMap: front, emissive: "#ffffff", emissiveIntensity: 0.9, roughness: 0.6 }),
+      new THREE.MeshStandardMaterial({ map: front, emissiveMap: front, emissive: "#ffffff", emissiveIntensity: 0.4, roughness: 0.6 }),
       new THREE.MeshStandardMaterial({ color: "#0a0f1c", roughness: 0.7, metalness: 0.3 }),
     ];
     const geo = plateGeometry(L, D, PLATE_H, INSET);
