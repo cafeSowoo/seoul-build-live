@@ -83,6 +83,8 @@ export default function Feed() {
   const freshIds = useRef<Set<string>>(new Set());
   const [openProjectId, setOpenProjectId] = useState<string | null>(null);
   const [page, setPage] = useState(0);
+  // project whose building lights up while its post or list row is hovered
+  const [hoverProjectId, setHoverProjectId] = useState<string | null>(null);
   // The feed lists what people wrote (newest first), not collected commits.
   const feedPosts = useMemo(() => posts.filter((p) => p.kind !== "commit"), [posts]);
   const pages = Math.max(1, Math.ceil(feedPosts.length / PAGE_SIZE));
@@ -264,9 +266,63 @@ export default function Feed() {
     window.open(pick.app_url!, "_blank", "noopener");
   }
 
+  const aside = (
+        <aside className="order-3 mt-6 space-y-3 lg:mt-0 lg:flex lg:min-h-0 lg:flex-col">
+          <button
+            onClick={openRandom}
+            disabled={!projects.some((p) => p.app_url)}
+            className="w-full rounded-xl border border-emerald-400/50 px-4 py-3 text-sm font-bold text-emerald-300 hover:bg-emerald-400/10 disabled:opacity-40"
+          >
+            {t.random}
+          </button>
+          <div className="rounded-2xl border border-white/10 bg-white/5 p-4 lg:min-h-0 lg:overflow-y-auto">
+            <h2 className="text-sm font-bold text-slate-300">{t.todaysProjects} {shown.length}</h2>
+            <ul className="mt-3 space-y-3">
+              {projects.length === 0 && <li className="text-sm text-slate-500">{t.noProjects}</li>}
+              {ranked.map((p) => (
+                <li
+                  key={p.id}
+                  className="text-sm"
+                  onMouseEnter={() => setHoverProjectId(p.id)}
+                  onMouseLeave={() => setHoverProjectId(null)}
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <button
+                      onClick={() => showProject(p.id)}
+                      className="truncate text-left font-semibold text-slate-100 hover:text-emerald-300 hover:underline"
+                    >
+                      {p.discovered && (
+                        <span title={t.discoveredHint} className="mr-1">
+                          🗳️
+                        </span>
+                      )}
+                      {p.name}
+                    </button>
+                    {p.floors > 0 && <span className="shrink-0 text-xs text-amber-300">🧱 {p.floors} {t.commits}</span>}
+                  </div>
+                  <div className="flex flex-wrap gap-x-3 text-slate-400">
+                    <span>{p.maker}</span>
+                    {p.app_url && (
+                      <a href={p.app_url} target="_blank" rel="noopener noreferrer" className="text-emerald-300 hover:underline">
+                        {t.openApp}
+                      </a>
+                    )}
+                    {p.repo_url && (
+                      <a href={p.repo_url} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                        GitHub
+                      </a>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </aside>
+  );
+
   return (
     <T.Provider value={t}>
-    <div className="mx-auto w-full max-w-5xl px-4 pb-24">
+    <div className="mx-auto w-full max-w-5xl px-4 pb-24 lg:max-w-7xl">
       <header className="relative pt-8 pb-5">
         <div className="absolute right-0 top-6 flex overflow-hidden rounded-full border border-white/15 text-xs font-bold">
           {(["en", "ko"] as const).map((l) => (
@@ -302,10 +358,13 @@ export default function Feed() {
         </div>
       </header>
 
-      <Skyline projects={shown} t={t} onSelect={showProject} />
-
-      <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
-        <main>
+      {/* Phones: skyline, feed, project list stacked. Desktop: skyline + project list pinned on the left, feed on the right. */}
+      <div className="flex flex-col lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start lg:gap-6">
+        <div className="contents lg:sticky lg:top-4 lg:flex lg:max-h-[calc(100vh-2rem)] lg:flex-col">
+          <Skyline projects={shown} t={t} onSelect={showProject} highlightId={hoverProjectId} className="order-1 lg:shrink-0" />
+          {aside}
+        </div>
+        <main className="order-2 min-w-0">
           <section className="rounded-2xl border border-white/10 bg-white/5 p-4">
             {me && !me.name ? (
               <button
@@ -407,6 +466,7 @@ export default function Feed() {
                 me={me}
                 onNeedName={() => setShowJoin(true)}
                 onOpenProject={showProject}
+                onHover={setHoverProjectId}
               />
             ))}
           </ul>
@@ -433,52 +493,6 @@ export default function Feed() {
           )}
         </main>
 
-        <aside className="space-y-3">
-          <button
-            onClick={openRandom}
-            disabled={!projects.some((p) => p.app_url)}
-            className="w-full rounded-xl border border-emerald-400/50 px-4 py-3 text-sm font-bold text-emerald-300 hover:bg-emerald-400/10 disabled:opacity-40"
-          >
-            {t.random}
-          </button>
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-            <h2 className="text-sm font-bold text-slate-300">{t.todaysProjects} {shown.length}</h2>
-            <ul className="mt-3 space-y-3">
-              {projects.length === 0 && <li className="text-sm text-slate-500">{t.noProjects}</li>}
-              {ranked.map((p) => (
-                <li key={p.id} className="text-sm">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <button
-                      onClick={() => showProject(p.id)}
-                      className="truncate text-left font-semibold text-slate-100 hover:text-emerald-300 hover:underline"
-                    >
-                      {p.discovered && (
-                        <span title={t.discoveredHint} className="mr-1">
-                          🗳️
-                        </span>
-                      )}
-                      {p.name}
-                    </button>
-                    {p.floors > 0 && <span className="shrink-0 text-xs text-amber-300">🧱 {p.floors} {t.commits}</span>}
-                  </div>
-                  <div className="flex flex-wrap gap-x-3 text-slate-400">
-                    <span>{p.maker}</span>
-                    {p.app_url && (
-                      <a href={p.app_url} target="_blank" rel="noopener noreferrer" className="text-emerald-300 hover:underline">
-                        {t.openApp}
-                      </a>
-                    )}
-                    {p.repo_url && (
-                      <a href={p.repo_url} target="_blank" rel="noopener noreferrer" className="hover:underline">
-                        GitHub
-                      </a>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </aside>
       </div>
 
       {openProject && (
@@ -527,6 +541,7 @@ function PostCard({
   me,
   onNeedName,
   onOpenProject,
+  onHover,
 }: {
   post: Post;
   project?: Project;
@@ -537,6 +552,7 @@ function PostCard({
   me: Me | null;
   onNeedName: () => void;
   onOpenProject: (id: string) => void;
+  onHover: (projectId: string | null) => void;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -563,7 +579,11 @@ function PostCard({
   }
 
   return (
-    <li className={`rounded-2xl border border-white/10 bg-white/5 p-4 ${fresh ? "pop-in" : ""}`}>
+    <li
+      onMouseEnter={() => onHover(post.project_id ?? null)}
+      onMouseLeave={() => onHover(null)}
+      className={`rounded-2xl border border-white/10 bg-white/5 p-4 transition-colors hover:border-emerald-400/40 ${fresh ? "pop-in" : ""}`}
+    >
       <div className="flex items-baseline gap-2 text-sm">
         <span className="font-bold text-slate-100">{post.author}</span>
         {project && (

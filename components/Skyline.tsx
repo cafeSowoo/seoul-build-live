@@ -16,9 +16,8 @@ import type { Project } from "@/lib/supabase";
 const EVENT_NAME = "Supabase Builder Day Seoul";
 const EVENT_DATE = "2026.12.10";
 
-// Wide screens: a long 3-row plate. Narrow screens (phones): a near-square 5-row plate.
-const NARROW_W = 560;
-const layoutFor = (w: number) => (w < NARROW_W ? { rows: 5, minCols: 6 } : { rows: 3, minCols: 10 });
+// Wide views: a long 3-row plate. Squarish views (phones, the desktop left column): a near-square 5-row plate.
+const layoutFor = (w: number, h: number) => (w / h < 1.6 ? { rows: 5, minCols: 6 } : { rows: 3, minCols: 10 });
 const CELL = 3; // block size (world units)
 const PAD = 1.2; // margin around the blocks on the plate top
 const INSET = 1.6; // how much the plate narrows toward the top (frustum)
@@ -274,6 +273,7 @@ function frontTexture(L: number, slant: number, stacked: boolean) {
 
 type World = {
   sync: (projects: Project[]) => void;
+  highlight: (id: string | null) => void;
   dispose: () => void;
 };
 
@@ -335,6 +335,15 @@ function createWorld(
   let cols = 0;
   let ROWS = 3;
   let last: Project[] | null = null;
+  let hi: string | null = null;
+  // light beam over the highlighted building
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.1, 0.1, 1, 12, 1, true),
+    new THREE.MeshBasicMaterial({ color: "#3ecf8e", transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }),
+  );
+  beam.visible = false;
+  scene.add(beam);
+  const viewLayout = () => layoutFor(host.clientWidth || 800, host.clientHeight || 380);
   let plateL = 0;
   let maxH = 4;
   const buildings = new Map<string, Building>();
@@ -494,7 +503,7 @@ function createWorld(
 
   const sync = (projects: Project[]) => {
     last = projects;
-    const lay = layoutFor(host.clientWidth || 800);
+    const lay = viewLayout();
     const nextCols = Math.max(lay.minCols, Math.ceil(projects.length / lay.rows));
     const layoutChanged = nextCols !== cols || lay.rows !== ROWS;
     cols = nextCols;
@@ -578,7 +587,7 @@ function createWorld(
 
   const ro = new ResizeObserver(() => {
     // crossing the phone breakpoint (e.g. rotating) rebuilds the plate with the other layout
-    if (last && layoutFor(host.clientWidth || 800).rows !== ROWS) sync(last);
+    if (last && viewLayout().rows !== ROWS) sync(last);
     else fit();
   });
   ro.observe(host);
@@ -589,12 +598,21 @@ function createWorld(
     raf = requestAnimationFrame(loop);
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = clock.elapsedTime;
-    for (const b of buildings.values()) {
+    beam.visible = false;
+    for (const [id, b] of buildings) {
       b.height += (b.target - b.height) * Math.min(1, dt * 4);
       b.mesh.scale.y = b.height;
       b.mesh.position.y = PLATE_H + b.height / 2;
       b.flash = Math.max(0, b.flash - dt / 2.5);
-      b.side.emissiveIntensity = b.baseGlow * (1 + b.flash * 2);
+      // while one building is highlighted it glows and pulses, the others dim
+      const focus = hi && buildings.has(hi) ? (id === hi ? 2.4 + 0.5 * Math.sin(t * 6) : 0.3) : 1;
+      b.side.emissiveIntensity = b.baseGlow * (1 + b.flash * 2) * focus;
+      if (id === hi) {
+        const len = 9;
+        beam.visible = true;
+        beam.scale.set(1, len, 1);
+        beam.position.set(b.mesh.position.x, PLATE_H + b.height + len / 2, b.mesh.position.z);
+      }
       const tall = b.target >= 9;
       b.beacon.visible = tall && Math.sin(t * 3 + b.mesh.position.x) > 0.2;
       b.beacon.position.y = PLATE_H + b.height + 0.15;
@@ -617,7 +635,12 @@ function createWorld(
 
   return {
     sync,
+    highlight: (id) => {
+      hi = id;
+    },
     dispose: () => {
+      beam.geometry.dispose();
+      (beam.material as THREE.Material).dispose();
       cancelAnimationFrame(raf);
       ro.disconnect();
       controls.dispose();
@@ -645,10 +668,14 @@ export default function Skyline({
   projects,
   t,
   onSelect,
+  highlightId = null,
+  className = "",
 }: {
   projects: Project[];
   t: Dict;
   onSelect: (id: string) => void;
+  highlightId?: string | null;
+  className?: string;
 }) {
   const ordered = useMemo(
     () => [...projects].sort((a, b) => a.created_at.localeCompare(b.created_at)),
@@ -678,15 +705,19 @@ export default function Skyline({
     world.current?.sync(ordered);
   }, [ordered]);
 
+  useEffect(() => {
+    world.current?.highlight(highlightId);
+  }, [highlightId]);
+
   return (
-    <section className="relative mb-6 overflow-hidden rounded-2xl border border-white/10 bg-[#03050b]">
+    <section className={`relative mb-6 overflow-hidden rounded-2xl border border-white/10 bg-[#03050b] lg:mb-3 ${className}`}>
       <div className="flex items-baseline justify-between px-4 pt-3 text-xs font-semibold tracking-widest text-slate-400">
         <span>{t.skylineTitle}</span>
         <span className="text-amber-300">
           🧱 {totalFloors} {t.floorsTotal}
         </span>
       </div>
-      <div className="relative h-[440px] sm:h-[380px]">
+      <div className="relative h-[440px] sm:h-[380px] lg:h-[min(52vh,540px)]">
         <div ref={host} className="absolute inset-0" />
         {ordered.length === 0 && (
           <p className="pointer-events-none absolute inset-x-0 top-6 text-center text-sm text-slate-400">
