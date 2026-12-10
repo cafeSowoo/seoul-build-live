@@ -11,7 +11,7 @@ import type { Dict } from "@/lib/i18n";
 import type { Project } from "@/lib/supabase";
 
 // 3D night skyline of Gangnam, seen from above in a quarter view.
-// One building per project, one window row (floor) per commit.
+// One building per project; its height (between MIN_H and MAX_H) shows the commit count.
 
 const EVENT_NAME = "Supabase Builder Day Seoul";
 const EVENT_DATE = "2026.12.10";
@@ -47,7 +47,15 @@ const rand = (seed: number) => {
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
-const floorsToHeight = (f: number) => 0.8 + 0.7 * Math.min(f, 20) + 0.25 * Math.max(0, f - 20);
+// Height shows the commit count, but always between MIN_H and MAX_H:
+// it rises quickly for the first commits and levels off at FULL_AT commits.
+const MIN_H = 1.6;
+const MAX_H = 14;
+const FULL_AT = 60;
+const floorsToHeight = (f: number) =>
+  MIN_H + (MAX_H - MIN_H) * Math.min(1, Math.log1p(Math.max(0, f)) / Math.log1p(FULL_AT));
+// Window rows follow the building's height, not the commit count.
+const storeys = (f: number) => Math.max(2, Math.round(floorsToHeight(f) / 0.7));
 
 type Hover = { x: number; y: number; w: number; p: Project } | null;
 
@@ -410,7 +418,7 @@ function createWorld(
     const lit = p.discovered ? 0.18 : 0.62;
     b.side.map?.dispose();
     b.side.emissiveMap?.dispose();
-    const { map, emissive } = windowTextures(seed, p.floors, color, lit);
+    const { map, emissive } = windowTextures(seed, storeys(p.floors), color, lit);
     b.side.map = map;
     b.side.emissiveMap = emissive;
     b.baseGlow = p.discovered ? 0.45 : 1.25;
@@ -552,7 +560,7 @@ function createWorld(
       b.mesh.position.y = PLATE_H + b.height / 2;
       b.flash = Math.max(0, b.flash - dt / 2.5);
       b.side.emissiveIntensity = b.baseGlow * (1 + b.flash * 2);
-      const tall = b.floors >= 12;
+      const tall = b.target >= 9;
       b.beacon.visible = tall && Math.sin(t * 3 + b.mesh.position.x) > 0.2;
       b.beacon.position.y = PLATE_H + b.height + 0.15;
     }

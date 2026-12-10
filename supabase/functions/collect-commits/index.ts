@@ -44,35 +44,33 @@ async function collect(p: Project) {
   }
   const list = (await res.json()) as {
     sha: string;
-    commit: { message: string; author: { name: string; date: string } };
+    commit: { author: { date: string } };
   }[];
 
   const rows = list.map((c) => ({
     sha: c.sha,
     project_id: p.id,
-    message: c.commit.message.split("\n")[0].slice(0, 200),
-    author: (c.commit.author?.name ?? p.maker).slice(0, 24),
+    // Commit messages and author names are not kept: only the count is shown.
+    message: "",
+    author: "",
     committed_at: c.commit.author?.date ?? new Date().toISOString(),
   }));
   // Insert only commits we have not seen (sha + project is unique).
   const { data: added } = await supabase
     .from("commits")
     .upsert(rows, { onConflict: "project_id,sha", ignoreDuplicates: true })
-    .select("sha, message, committed_at");
+    .select("sha, committed_at");
   const fresh = (added ?? []).sort((a, b) => a.committed_at.localeCompare(b.committed_at));
 
   if (fresh.length > 0 && !p.discovered) {
-    // Post at most the 3 newest so a first sync does not flood the feed.
-    const toPost = fresh.slice(-3);
-    await supabase.from("posts").insert(
-      toPost.map((c) => ({
-        project_id: p.id,
-        author: p.maker,
-        body: (c.message || "커밋").slice(0, 280),
-        kind: "commit",
-        device_id: "github-collector",
-      })),
-    );
+    // One feed post per check, carrying only how many commits were added.
+    await supabase.from("posts").insert({
+      project_id: p.id,
+      author: p.maker,
+      body: `+${fresh.length}`,
+      kind: "commit",
+      device_id: "github-collector",
+    });
   }
   const latest = fresh.length ? fresh[fresh.length - 1].committed_at : p.last_commit_at;
   await supabase
