@@ -98,6 +98,7 @@ export default function Feed() {
   }, [refresh]);
 
   const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
+  const ranked = useMemo(() => [...projects].sort((x, y) => y.floors - x.floors), [projects]);
   const myProject = me?.projectId ? projectById.get(me.projectId) : undefined;
 
   const moodCounts = useMemo(() => {
@@ -264,9 +265,12 @@ export default function Feed() {
             <h2 className="text-sm font-bold text-slate-300">오늘의 프로젝트 {projects.length}</h2>
             <ul className="mt-3 space-y-3">
               {projects.length === 0 && <li className="text-sm text-slate-500">아직 등록된 프로젝트가 없어요.</li>}
-              {projects.map((p) => (
+              {ranked.map((p) => (
                 <li key={p.id} className="text-sm">
-                  <div className="font-semibold text-slate-100">{p.name}</div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="truncate font-semibold text-slate-100">{p.name}</span>
+                    {p.floors > 0 && <span className="shrink-0 text-xs text-amber-300">🧱 커밋 {p.floors}</span>}
+                  </div>
                   <div className="flex flex-wrap gap-x-3 text-slate-400">
                     <span>{p.maker}</span>
                     {p.app_url && (
@@ -373,7 +377,7 @@ function PostCard({
       <p className="mt-1.5 whitespace-pre-wrap break-words text-lg leading-snug">
         {post.mood ? `${post.mood} ` : ""}
         {post.kind === "join" ? "🎉 " : ""}
-        {post.kind === "commit" ? "🧱 " : ""}
+        {post.kind === "commit" ? <span className="mr-1 rounded bg-amber-300/15 px-1.5 py-0.5 text-sm text-amber-300">🧱 커밋</span> : ""}
         {post.body}
       </p>
       <div className="mt-3 flex gap-2 text-sm">
