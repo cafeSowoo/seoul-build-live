@@ -62,6 +62,7 @@ function ago(iso: string, now: number, t: Dict) {
 // its screenshots and everything posted about it tonight.
 export default function ProjectPanel({
   project,
+  picture,
   livePosts,
   now,
   t,
@@ -69,6 +70,7 @@ export default function ProjectPanel({
   onComment,
 }: {
   project: Project;
+  picture?: string;
   livePosts: Post[];
   now: number;
   t: Dict;
@@ -150,12 +152,24 @@ export default function ProjectPanel({
         className="panel-in h-full w-full max-w-lg overflow-y-auto border-l border-white/10 bg-[#0f1630] p-5 shadow-2xl"
       >
         <div className="flex items-start gap-4">
-          <div className="skyline flex h-20 w-14 shrink-0 items-end justify-center rounded-xl border border-white/10 px-2">
-            <span
-              className={`building w-full rounded-t-sm ${project.discovered ? "building-found" : ""}`}
-              style={{ height: buildingPx }}
-            />
-          </div>
+          {picture ? (
+            <a
+              href={project.app_url ?? picture}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-28 shrink-0 overflow-hidden rounded-xl border border-white/10 hover:border-emerald-400"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={picture} alt={project.name} className="aspect-[16/10] w-full object-cover object-top" />
+            </a>
+          ) : (
+            <div className="skyline flex h-20 w-14 shrink-0 items-end justify-center rounded-xl border border-white/10 px-2">
+              <span
+                className={`building w-full rounded-t-sm ${project.discovered ? "building-found" : ""}`}
+                style={{ height: buildingPx }}
+              />
+            </div>
+          )}
           <div className="min-w-0 flex-1">
             <p className="text-xs font-semibold tracking-widest text-emerald-400">{t.projectLabel}</p>
             <h2 className="mt-1 break-words text-2xl font-black leading-tight">{project.name}</h2>

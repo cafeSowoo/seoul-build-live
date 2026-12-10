@@ -514,6 +514,7 @@ export default function Feed() {
       {openProject && (
         <ProjectPanel
           project={openProject}
+          picture={pictureById.get(openProject.id)}
           livePosts={posts}
           now={now}
           t={t}
