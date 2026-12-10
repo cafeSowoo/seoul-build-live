@@ -66,13 +66,17 @@ export default function ProjectPanel({
   now,
   t,
   onClose,
+  onComment,
 }: {
   project: Project;
   livePosts: Post[];
   now: number;
   t: Dict;
   onClose: () => void;
+  onComment: (body: string) => Promise<boolean>;
 }) {
+  const [comment, setComment] = useState("");
+  const [sending, setSending] = useState(false);
   const [fetched, setFetched] = useState<Post[]>([]);
   const [copied, setCopied] = useState(false);
   const [voteSlug, setVoteSlug] = useState<string | null>(null);
@@ -247,6 +251,31 @@ export default function ProjectPanel({
 
         <section className="mt-5">
           <h3 className="text-sm font-bold text-slate-300">{t.timeline}</h3>
+          <form
+            className="mt-2 flex gap-2"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const body = comment.trim();
+              if (!body || sending) return;
+              setSending(true);
+              if (await onComment(body)) setComment("");
+              setSending(false);
+            }}
+          >
+            <input
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              maxLength={280}
+              placeholder={t.commentPlaceholder}
+              className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-emerald-400/60"
+            />
+            <button
+              disabled={sending || !comment.trim()}
+              className="shrink-0 rounded-xl bg-emerald-400 px-3 py-2 text-sm font-bold text-slate-900 disabled:opacity-40"
+            >
+              {t.commentSend}
+            </button>
+          </form>
           {posts.length === 0 ? (
             <p className="mt-2 rounded-xl border border-dashed border-white/15 p-5 text-center text-sm text-slate-500">
               {t.noActivity}

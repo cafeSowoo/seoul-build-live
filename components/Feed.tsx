@@ -62,6 +62,8 @@ function loadMe(): Me {
   };
 }
 
+const PAGE_SIZE = 10;
+
 export default function Feed() {
   const [me, setMe] = useState<Me | null>(null);
   const [lang, setLang] = useState<Lang>("en");
@@ -80,10 +82,16 @@ export default function Feed() {
   const fileInput = useRef<HTMLInputElement>(null);
   const freshIds = useRef<Set<string>>(new Set());
   const [openProjectId, setOpenProjectId] = useState<string | null>(null);
+  const [page, setPage] = useState(0);
+  // The feed lists what people wrote (newest first), not collected commits.
+  const feedPosts = useMemo(() => posts.filter((p) => p.kind !== "commit"), [posts]);
+  const pages = Math.max(1, Math.ceil(feedPosts.length / PAGE_SIZE));
+  const shownPage = Math.min(page, pages - 1);
+  const pagePosts = feedPosts.slice(shownPage * PAGE_SIZE, shownPage * PAGE_SIZE + PAGE_SIZE);
 
   const refresh = useCallback(async () => {
     const [p, pr] = await Promise.all([
-      supabase.from("posts").select("*").order("created_at", { ascending: false }).limit(80),
+      supabase.from("posts").select("*").order("created_at", { ascending: false }).limit(300),
       supabase.from("projects").select("*").order("created_at", { ascending: false }).limit(300),
     ]);
     if (p.data) setPosts(p.data as Post[]);
@@ -106,7 +114,7 @@ export default function Feed() {
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "posts" }, (e) => {
         const row = e.new as Post;
         freshIds.current.add(row.id);
-        setPosts((prev) => (prev.some((x) => x.id === row.id) ? prev : [row, ...prev].slice(0, 120)));
+        setPosts((prev) => (prev.some((x) => x.id === row.id) ? prev : [row, ...prev].slice(0, 400)));
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "posts" }, (e) => {
         const row = e.new as Post;
@@ -206,6 +214,28 @@ export default function Feed() {
       if (image_url) pickShot(null);
       refresh();
     }
+  }
+
+  // A comment on any project: a post attached to that project, shown in the feed below.
+  async function commentOn(projectId: string, body: string) {
+    if (!me) return false;
+    if (!me.name) {
+      setShowJoin(true);
+      return false;
+    }
+    const { error } = await supabase.from("posts").insert({
+      author: me.name,
+      body,
+      kind: "post",
+      mood: null,
+      image_url: null,
+      project_id: projectId,
+      device_id: me.deviceId,
+    });
+    if (error) return false;
+    setPage(0);
+    refresh();
+    return true;
   }
 
   function pickShot(file: File | null) {
@@ -360,12 +390,12 @@ export default function Feed() {
           </section>
 
           <ul className="mt-4 space-y-3">
-            {posts.length === 0 && (
+            {feedPosts.length === 0 && (
               <li className="rounded-2xl border border-dashed border-white/15 p-8 text-center text-slate-400">
                 {t.empty}
               </li>
             )}
-            {posts.map((p) => (
+            {pagePosts.map((p) => (
               <PostCard
                 key={p.id}
                 post={p}
@@ -380,6 +410,27 @@ export default function Feed() {
               />
             ))}
           </ul>
+          {pages > 1 && (
+            <div className="mt-4 flex items-center justify-center gap-3 text-sm">
+              <button
+                onClick={() => setPage(shownPage - 1)}
+                disabled={shownPage === 0}
+                className="rounded-full border border-white/15 px-4 py-1.5 text-slate-200 disabled:opacity-30"
+              >
+                ← {t.newer}
+              </button>
+              <span className="tabular-nums text-slate-400">
+                {shownPage + 1} / {pages}
+              </span>
+              <button
+                onClick={() => setPage(shownPage + 1)}
+                disabled={shownPage >= pages - 1}
+                className="rounded-full border border-white/15 px-4 py-1.5 text-slate-200 disabled:opacity-30"
+              >
+                {t.older} →
+              </button>
+            </div>
+          )}
         </main>
 
         <aside className="space-y-3">
@@ -437,6 +488,7 @@ export default function Feed() {
           now={now}
           t={t}
           onClose={closeProject}
+          onComment={(body) => commentOn(openProject.id, body)}
         />
       )}
 
