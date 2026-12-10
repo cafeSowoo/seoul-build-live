@@ -683,7 +683,6 @@ export default function Skyline({
     () => [...projects].sort((a, b) => a.created_at.localeCompare(b.created_at)),
     [projects],
   );
-  const totalFloors = useMemo(() => projects.reduce((a, p) => a + p.floors, 0), [projects]);
 
   const host = useRef<HTMLDivElement>(null);
   const world = useRef<World | null>(null);
@@ -713,12 +712,7 @@ export default function Skyline({
 
   return (
     <section className={`relative mb-6 overflow-hidden rounded-2xl border border-white/10 bg-[#03050b] lg:mb-3 ${className}`}>
-      <div className="flex items-baseline justify-between px-4 pt-3 text-xs font-semibold tracking-widest text-slate-400">
-        <span>{t.skylineTitle}</span>
-        <span className="text-amber-300">
-          🧱 {totalFloors} {t.floorsTotal}
-        </span>
-      </div>
+      <div className="px-4 pt-3 text-xs font-semibold tracking-widest text-slate-400">{t.skylineTitle}</div>
       <div className="relative h-[440px] sm:h-[380px] lg:h-[min(52vh,540px)]">
         <div ref={host} className="absolute inset-0" />
         {ordered.length === 0 && (
@@ -736,9 +730,6 @@ export default function Skyline({
               {hover.p.name}
             </div>
             <div className="text-slate-400">{hover.p.maker}</div>
-            <div className="text-amber-300">
-              {hover.p.floors} {t.commits}
-            </div>
           </div>
         )}
       </div>

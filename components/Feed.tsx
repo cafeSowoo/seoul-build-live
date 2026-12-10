@@ -298,7 +298,6 @@ export default function Feed() {
                       )}
                       {p.name}
                     </button>
-                    {p.floors > 0 && <span className="shrink-0 text-xs text-amber-300">🧱 {p.floors} {t.commits}</span>}
                   </div>
                   <div className="flex flex-wrap gap-x-3 text-slate-400">
                     <span>{p.maker}</span>

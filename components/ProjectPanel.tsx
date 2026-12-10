@@ -212,8 +212,7 @@ export default function ProjectPanel({
           </button>
         </div>
 
-        <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-          <PanelStat value={project.floors} label={`🧱 ${t.commits}`} tone="text-amber-300" />
+        <div className="mt-4 grid grid-cols-2 gap-2 text-center">
           <PanelStat value={posts.length} label={`📝 ${t.posts}`} tone="text-slate-100" />
           <PanelStat value={cheers} label={`♥ ${t.cheers}`} tone="text-rose-300" />
         </div>
