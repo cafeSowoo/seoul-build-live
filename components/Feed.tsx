@@ -563,7 +563,14 @@ function PostCard({
     <li
       onMouseEnter={() => onHover(post.project_id ?? null)}
       onMouseLeave={() => onHover(null)}
-      className={`rounded-2xl border border-white/10 bg-white/5 p-4 transition-colors hover:border-emerald-400/40 ${fresh ? "pop-in" : ""}`}
+      // The whole card opens the project; links, buttons, the comment box and selected text keep their own behaviour.
+      onClick={(e) => {
+        if (!project) return;
+        if ((e.target as HTMLElement).closest("a, button, input, textarea, label")) return;
+        if (window.getSelection()?.toString()) return;
+        onOpenProject(project.id);
+      }}
+      className={`rounded-2xl border border-white/10 bg-white/5 p-4 transition-colors hover:border-emerald-400/40 ${project ? "cursor-pointer" : ""} ${fresh ? "pop-in" : ""}`}
     >
       <div className="flex items-start gap-3">
       <div className="min-w-0 flex-1">
