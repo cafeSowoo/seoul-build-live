@@ -285,7 +285,7 @@ export default function ProjectPanel({
                 <li key={p.id} className="relative">
                   <span
                     className={`absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full ${
-                      p.kind === "commit" ? "bg-amber-300" : p.kind === "join" ? "bg-emerald-400" : "bg-slate-500"
+                      p.kind === "commit" ? "bg-amber-300" : p.kind === "join" || p.kind === "deploy" ? "bg-emerald-400" : "bg-slate-500"
                     }`}
                   />
                   <div className="flex items-baseline gap-2 text-xs text-slate-500">
@@ -305,7 +305,9 @@ export default function ProjectPanel({
                       ? t.moods[p.mood]
                       : p.kind === "join"
                         ? t.joined(project.name)
-                        : p.body}
+                        : p.kind === "deploy"
+                          ? `🚀 ${t.deployed(project.name)}`
+                          : p.body}
                     {p.image_url?.startsWith(SHOT_BASE) ? " 📷" : ""}
                   </p>
                 </li>

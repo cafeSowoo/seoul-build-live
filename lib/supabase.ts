@@ -18,6 +18,7 @@ export type Project = {
   maker: string;
   repo_url: string | null;
   app_url: string | null;
+  picture_url: string | null;
   floors: number;
   discovered: boolean;
   created_at: string;
@@ -28,7 +29,7 @@ export type Post = {
   project_id: string | null;
   author: string;
   body: string;
-  kind: "post" | "status" | "commit" | "join";
+  kind: "post" | "status" | "commit" | "join" | "deploy";
   mood: string | null;
   image_url: string | null;
   like_count: number;

@@ -153,6 +153,22 @@ export default function Feed() {
     () => [...shown].sort((x, y) => Number(x.discovered) - Number(y.discovered) || y.floors - x.floors),
     [shown],
   );
+  // The first-screen image from the Builder Day page; a hand-registered project borrows its entry's.
+  const pictureById = useMemo(() => {
+    const norm = (u: string | null) => (u ?? "").toLowerCase().replace(/\.git$/, "").replace(/\/+$/, "");
+    const byKey = new Map<string, string>();
+    for (const p of projects) {
+      if (!p.picture_url) continue;
+      if (p.repo_url) byKey.set(norm(p.repo_url), p.picture_url);
+      if (p.app_url) byKey.set(norm(p.app_url), p.picture_url);
+    }
+    const map = new Map<string, string>();
+    for (const p of projects) {
+      const pic = p.picture_url ?? byKey.get(norm(p.repo_url)) ?? byKey.get(norm(p.app_url));
+      if (pic) map.set(p.id, pic);
+    }
+    return map;
+  }, [projects]);
   const myProject = me?.projectId ? projectById.get(me.projectId) : undefined;
   const openProject = openProjectId ? projectById.get(openProjectId) : undefined;
 
@@ -458,6 +474,7 @@ export default function Feed() {
                 key={p.id}
                 post={p}
                 project={p.project_id ? projectById.get(p.project_id) : undefined}
+                picture={p.project_id ? pictureById.get(p.project_id) : undefined}
                 now={now}
                 liked={liked.has(p.id)}
                 fresh={freshIds.current.has(p.id)}
@@ -533,6 +550,7 @@ function Stat({ label, value }: { label: string; value: number }) {
 function PostCard({
   post,
   project,
+  picture,
   now,
   liked,
   fresh,
@@ -544,6 +562,7 @@ function PostCard({
 }: {
   post: Post;
   project?: Project;
+  picture?: string;
   now: number;
   liked: boolean;
   fresh: boolean;
@@ -583,8 +602,13 @@ function PostCard({
       onMouseLeave={() => onHover(null)}
       className={`rounded-2xl border border-white/10 bg-white/5 p-4 transition-colors hover:border-emerald-400/40 ${fresh ? "pop-in" : ""}`}
     >
+      <div className="flex items-start gap-3">
+      <div className="min-w-0 flex-1">
       <div className="flex items-baseline gap-2 text-sm">
-        <span className="font-bold text-slate-100">{post.author}</span>
+        <span className="shrink-0 font-bold text-slate-100">{post.kind === "deploy" ? "🤖 " : ""}{post.author}</span>
+        {post.kind === "deploy" && (
+          <span className="shrink-0 rounded bg-emerald-400/15 px-1.5 py-0.5 text-xs font-semibold text-emerald-300">{t.bot}</span>
+        )}
         {project && (
           <button onClick={() => onOpenProject(project.id)} className="truncate text-emerald-300 hover:underline">
             {project.name}
@@ -600,7 +624,19 @@ function PostCard({
           ? t.moods[post.mood]
           : post.kind === "join" && project
             ? t.joined(project.name)
-            : post.body}
+            : post.kind === "deploy" && project
+              ? `🚀 ${t.deployed(project.name)}`
+              : post.body}
+        {post.kind === "deploy" && project?.app_url && (
+          <a
+            href={project.app_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="ml-2 text-sm font-semibold text-emerald-300 hover:underline"
+          >
+            {t.openApp} ↗
+          </a>
+        )}
       </p>
       {post.image_url?.startsWith(SHOT_BASE) && (
         <a href={post.image_url} target="_blank" rel="noopener noreferrer" className="mt-2 block">
@@ -613,6 +649,18 @@ function PostCard({
           />
         </a>
       )}
+      </div>
+      {picture && project && (
+        <button
+          onClick={() => onOpenProject(project.id)}
+          title={project.name}
+          className="w-24 shrink-0 overflow-hidden rounded-lg border border-white/10 hover:border-emerald-400 sm:w-36"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={picture} alt={project.name} loading="lazy" className="aspect-[16/10] w-full object-cover object-top" />
+        </button>
+      )}
+      </div>
       <div className="mt-3 flex gap-2 text-sm">
         <button
           onClick={onLike}

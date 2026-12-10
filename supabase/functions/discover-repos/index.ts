@@ -12,7 +12,7 @@ const supabase = createClient(
 const SNAPSHOT = "https://supabase.com/builderday/api/city/seoul/snapshot";
 const REPO_RE = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
-type Entry = { name?: string; by?: string; url?: string; repo?: string };
+type Entry = { name?: string; by?: string; url?: string; repo?: string; picture?: string };
 
 // Lower-cased repo URL without ".git" or a trailing slash, used as the match key.
 const key = (u?: string | null) =>
@@ -22,6 +22,11 @@ const clip = (s: string | undefined, n: number, fallback: string) =>
 const appUrl = (u?: string) => {
   const s = (u ?? "").trim();
   return s.startsWith("https://") && s.length < 200 ? s : null;
+};
+// The first-screen image the Builder Day page captured at submission.
+const pictureUrl = (u?: string) => {
+  const s = (u ?? "").trim();
+  return s.startsWith("https://") && s.length < 400 ? s : null;
 };
 
 Deno.serve(async () => {
@@ -55,7 +60,7 @@ Deno.serve(async () => {
     if (e) {
       const { error: upErr } = await supabase
         .from("projects")
-        .update({ name: clip(e.name, 40, "untitled"), maker: clip(e.by, 24, "?"), app_url: appUrl(e.url), hidden: false })
+        .update({ name: clip(e.name, 40, "untitled"), maker: clip(e.by, 24, "?"), app_url: appUrl(e.url), picture_url: pictureUrl(e.picture), hidden: false })
         .eq("id", p.id);
       if (!upErr && p.hidden) shown++;
     } else if (!p.hidden) {
@@ -72,6 +77,7 @@ Deno.serve(async () => {
       maker: clip(e.by, 24, "?"),
       repo_url: e.repo!,
       app_url: appUrl(e.url),
+      picture_url: pictureUrl(e.picture),
       device_id: "builderday-seoul",
       discovered: true,
     }));
