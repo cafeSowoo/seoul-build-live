@@ -93,7 +93,10 @@ export default function ProjectPanel({
       >
         <div className="flex items-start gap-4">
           <div className="skyline flex h-20 w-14 shrink-0 items-end justify-center rounded-xl border border-white/10 px-2">
-            <span className="building w-full rounded-t-sm" style={{ height: buildingPx }} />
+            <span
+              className={`building w-full rounded-t-sm ${project.discovered ? "building-found" : ""}`}
+              style={{ height: buildingPx }}
+            />
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-semibold tracking-widest text-emerald-400">{t.projectLabel}</p>
@@ -101,6 +104,7 @@ export default function ProjectPanel({
             <p className="mt-1 text-sm text-slate-400">
               {t.madeBy(project.maker)} · {t.registered(ago(project.created_at, now, t))}
             </p>
+            {project.discovered && <p className="mt-1 text-xs text-slate-500">🔭 {t.discoveredHint}</p>}
           </div>
           <button
             onClick={onClose}
