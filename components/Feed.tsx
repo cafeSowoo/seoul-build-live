@@ -129,7 +129,16 @@ export default function Feed() {
   }, [refresh]);
 
   const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
-  const ranked = useMemo(() => [...projects].sort((x, y) => y.floors - x.floors), [projects]);
+  // A repo someone registered by hand replaces the building GitHub discovery found for it.
+  const shown = useMemo(() => {
+    const norm = (u: string | null) => (u ?? "").toLowerCase().replace(/\/+$/, "");
+    const claimed = new Set(projects.filter((p) => !p.discovered && p.repo_url).map((p) => norm(p.repo_url)));
+    return projects.filter((p) => !p.discovered || !claimed.has(norm(p.repo_url)));
+  }, [projects]);
+  const ranked = useMemo(
+    () => [...shown].sort((x, y) => Number(x.discovered) - Number(y.discovered) || y.floors - x.floors),
+    [shown],
+  );
   const myProject = me?.projectId ? projectById.get(me.projectId) : undefined;
 
   const moodCounts = useMemo(() => {
@@ -241,7 +250,7 @@ export default function Feed() {
           {t.tagline}
         </p>
         <div className="mt-4 flex flex-wrap gap-2 text-sm">
-          <Stat label={t.projects} value={projects.length} />
+          <Stat label={t.projects} value={shown.length} />
           <Stat label={t.posts} value={posts.length} />
           <Stat label={t.cheers} value={totalLikes} />
           {MOODS.map((m) => (
@@ -252,7 +261,7 @@ export default function Feed() {
         </div>
       </header>
 
-      <Skyline projects={projects} t={t} />
+      <Skyline projects={shown} t={t} />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
         <main>
@@ -370,13 +379,20 @@ export default function Feed() {
             {t.random}
           </button>
           <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-            <h2 className="text-sm font-bold text-slate-300">{t.todaysProjects} {projects.length}</h2>
+            <h2 className="text-sm font-bold text-slate-300">{t.todaysProjects} {shown.length}</h2>
             <ul className="mt-3 space-y-3">
               {projects.length === 0 && <li className="text-sm text-slate-500">{t.noProjects}</li>}
               {ranked.map((p) => (
                 <li key={p.id} className="text-sm">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="truncate font-semibold text-slate-100">{p.name}</span>
+                    <span className="truncate font-semibold text-slate-100">
+                      {p.discovered && (
+                        <span title={t.discoveredHint} className="mr-1">
+                          🔭
+                        </span>
+                      )}
+                      {p.name}
+                    </span>
                     {p.floors > 0 && <span className="shrink-0 text-xs text-amber-300">🧱 {p.floors} {t.commits}</span>}
                   </div>
                   <div className="flex flex-wrap gap-x-3 text-slate-400">

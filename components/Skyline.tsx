@@ -58,7 +58,7 @@ export default function Skyline({ projects, t }: { projects: Project[]; t: Dict 
               <Tag
                 key={p.id}
                 {...(link ? { href: link, target: "_blank", rel: "noopener noreferrer" } : {})}
-                title={`${p.name} · ${p.maker} · ${p.floors} ${t.commits}`}
+                title={`${p.discovered ? "🔭 " : ""}${p.name} · ${p.maker} · ${p.floors} ${t.commits}`}
                 className="group flex w-9 shrink-0 flex-col items-center"
               >
                 <span
@@ -69,7 +69,7 @@ export default function Skyline({ projects, t }: { projects: Project[]; t: Dict 
                   {p.floors}
                 </span>
                 <span
-                  className={`building w-full rounded-t-sm ${grew.has(p.id) ? "building-grow" : ""}`}
+                  className={`building w-full rounded-t-sm ${p.discovered ? "building-found" : ""} ${grew.has(p.id) ? "building-grow" : ""}`}
                   style={{ height: h }}
                 />
               </Tag>

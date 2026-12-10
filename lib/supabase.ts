@@ -19,6 +19,7 @@ export type Project = {
   repo_url: string | null;
   app_url: string | null;
   floors: number;
+  discovered: boolean;
   created_at: string;
 };
 
