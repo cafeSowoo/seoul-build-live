@@ -9,7 +9,15 @@ const BASE_PX = 14;
 const MAX_PX = 130;
 
 // Stable left-to-right order (first registered on the left) so buildings never jump around.
-export default function Skyline({ projects, t }: { projects: Project[]; t: Dict }) {
+export default function Skyline({
+  projects,
+  t,
+  onSelect,
+}: {
+  projects: Project[];
+  t: Dict;
+  onSelect: (id: string) => void;
+}) {
   const ordered = useMemo(
     () => [...projects].sort((a, b) => a.created_at.localeCompare(b.created_at)),
     [projects],
@@ -52,13 +60,13 @@ export default function Skyline({ projects, t }: { projects: Project[]; t: Dict 
           )}
           {ordered.map((p) => {
             const h = Math.min(MAX_PX, BASE_PX + p.floors * FLOOR_PX);
-            const link = p.app_url ?? p.repo_url;
-            const Tag = link ? "a" : "div";
             return (
-              <Tag
+              <button
                 key={p.id}
-                {...(link ? { href: link, target: "_blank", rel: "noopener noreferrer" } : {})}
+                type="button"
+                onClick={() => onSelect(p.id)}
                 title={`${p.discovered ? "🔭 " : ""}${p.name} · ${p.maker} · ${p.floors} ${t.commits}`}
+                aria-label={`${t.viewProject}: ${p.name}`}
                 className="group flex w-9 shrink-0 flex-col items-center"
               >
                 <span
@@ -72,7 +80,7 @@ export default function Skyline({ projects, t }: { projects: Project[]; t: Dict 
                   className={`building w-full rounded-t-sm ${p.discovered ? "building-found" : ""} ${grew.has(p.id) ? "building-grow" : ""}`}
                   style={{ height: h }}
                 />
-              </Tag>
+              </button>
             );
           })}
         </div>

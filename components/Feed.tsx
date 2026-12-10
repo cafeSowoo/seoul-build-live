@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { dicts, type Dict, type Lang } from "@/lib/i18n";
 import { supabase, type Comment, type Post, type Project } from "@/lib/supabase";
+import ProjectPanel from "./ProjectPanel";
 import Skyline from "./Skyline";
 
 const MOODS = ["🔥", "🐛", "🚀", "😵", "☕"];
@@ -78,6 +79,7 @@ export default function Feed() {
   const [shotPreview, setShotPreview] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
   const freshIds = useRef<Set<string>>(new Set());
+  const [openProjectId, setOpenProjectId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     const [p, pr] = await Promise.all([
@@ -92,6 +94,8 @@ export default function Feed() {
     setMe(loadMe());
     setNow(Date.now());
     if (localStorage.getItem("sbl_lang") === "ko") setLang("ko");
+    const shared = location.hash.match(/^#p=([\w-]+)$/);
+    if (shared) setOpenProjectId(shared[1]);
     try {
       setLiked(new Set(JSON.parse(localStorage.getItem("sbl_liked") ?? "[]")));
     } catch {}
@@ -140,6 +144,13 @@ export default function Feed() {
     [shown],
   );
   const myProject = me?.projectId ? projectById.get(me.projectId) : undefined;
+  const openProject = openProjectId ? projectById.get(openProjectId) : undefined;
+
+  const showProject = useCallback((id: string | null) => {
+    setOpenProjectId(id);
+    history.replaceState(null, "", id ? `#p=${id}` : location.pathname + location.search);
+  }, []);
+  const closeProject = useCallback(() => showProject(null), [showProject]);
 
   const moodCounts = useMemo(() => {
     const cutoff = now - 15 * 60 * 1000;
@@ -261,7 +272,7 @@ export default function Feed() {
         </div>
       </header>
 
-      <Skyline projects={shown} t={t} />
+      <Skyline projects={shown} t={t} onSelect={showProject} />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
         <main>
@@ -365,6 +376,7 @@ export default function Feed() {
                 onLike={() => like(p)}
                 me={me}
                 onNeedName={() => setShowJoin(true)}
+                onOpenProject={showProject}
               />
             ))}
           </ul>
@@ -385,14 +397,17 @@ export default function Feed() {
               {ranked.map((p) => (
                 <li key={p.id} className="text-sm">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="truncate font-semibold text-slate-100">
+                    <button
+                      onClick={() => showProject(p.id)}
+                      className="truncate text-left font-semibold text-slate-100 hover:text-emerald-300 hover:underline"
+                    >
                       {p.discovered && (
                         <span title={t.discoveredHint} className="mr-1">
                           🔭
                         </span>
                       )}
                       {p.name}
-                    </span>
+                    </button>
                     {p.floors > 0 && <span className="shrink-0 text-xs text-amber-300">🧱 {p.floors} {t.commits}</span>}
                   </div>
                   <div className="flex flex-wrap gap-x-3 text-slate-400">
@@ -414,6 +429,16 @@ export default function Feed() {
           </div>
         </aside>
       </div>
+
+      {openProject && (
+        <ProjectPanel
+          project={openProject}
+          livePosts={posts}
+          now={now}
+          t={t}
+          onClose={closeProject}
+        />
+      )}
 
       {showJoin && me && (
         <JoinDialog
@@ -449,6 +474,7 @@ function PostCard({
   onLike,
   me,
   onNeedName,
+  onOpenProject,
 }: {
   post: Post;
   project?: Project;
@@ -458,6 +484,7 @@ function PostCard({
   onLike: () => void;
   me: Me | null;
   onNeedName: () => void;
+  onOpenProject: (id: string) => void;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -488,15 +515,9 @@ function PostCard({
       <div className="flex items-baseline gap-2 text-sm">
         <span className="font-bold text-slate-100">{post.author}</span>
         {project && (
-          <span className="truncate text-emerald-300">
-            {project.app_url ? (
-              <a href={project.app_url} target="_blank" rel="noopener noreferrer" className="hover:underline">
-                {project.name}
-              </a>
-            ) : (
-              project.name
-            )}
-          </span>
+          <button onClick={() => onOpenProject(project.id)} className="truncate text-emerald-300 hover:underline">
+            {project.name}
+          </button>
         )}
         <span className="ml-auto shrink-0 text-slate-500">{timeAgo(post.created_at, now, t)}</span>
       </div>
